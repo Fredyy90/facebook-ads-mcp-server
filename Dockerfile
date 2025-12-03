@@ -9,7 +9,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the rest of the application code
 COPY . ./
 
-# Expose port if needed, though MCP uses stdio
+# Expose port for HTTP Streamable transport
+EXPOSE 8000
 
-# Command to run the MCP server. The Facebook token must be provided via --fb-token argument.
-CMD ["python", "server.py", "--fb-token", "dummy_facebook_access_token"]
+# Command to run the MCP server. Facebook access tokens must be supplied via Authorization headers at runtime.
+CMD ["python", "server.py"]

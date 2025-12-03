@@ -17,9 +17,7 @@
     "mcp_config": {
       "command": "python",
       "args": [
-        "${__dirname}/server.py",
-        "--fb-token",
-        "${user_config.facebook_access_token}"
+        "${__dirname}/server.py"
       ],
       "env": {
         "DEBUG": "${user_config.debug_mode}",
@@ -126,13 +124,6 @@
   ],
   "license": "MIT",
   "user_config": {
-    "facebook_access_token": {
-      "type": "string",
-      "title": "Facebook Access Token",
-      "description": "Facebook User Access Token with necessary permissions (e.g., ads_read)",
-      "required": true,
-      "sensitive": true
-    },
     "debug_mode": {
       "type": "boolean",
       "title": "Debug Mode",

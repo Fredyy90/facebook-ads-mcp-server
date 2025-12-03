@@ -1,8 +1,12 @@
 # server.py
 from mcp.server.fastmcp import FastMCP
+from mcp.server.auth.middleware.auth_context import get_access_token as get_authenticated_access_token
+from mcp.server.auth.provider import AccessToken, TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 import requests
 from typing import Dict, List, Optional, Any
 import json
+import os
 import requests
 import sys
 
@@ -18,8 +22,61 @@ DEFAULT_AD_ACCOUNT_FIELDS = [
     'created_time', 'id'
 ]
 
-# Create an MCP server
-mcp = FastMCP("fb-api-mcp-server")
+# --- HTTP/Authentication configuration ---
+def _ensure_leading_slash(path: str) -> str:
+    """Ensure HTTP paths always start with a slash for consistency."""
+    if not path.startswith("/"):
+        return f"/{path}"
+    return path
+
+
+HTTP_HOST = os.environ.get("FASTMCP_HOST", "127.0.0.1")
+HTTP_PORT = int(os.environ.get("FASTMCP_PORT", "8000"))
+STREAMABLE_HTTP_PATH = _ensure_leading_slash(os.environ.get("FASTMCP_STREAMABLE_HTTP_PATH", "/mcp"))
+BASE_URL = os.environ.get("FASTMCP_BASE_URL") or f"http://{HTTP_HOST}:{HTTP_PORT}"
+RESOURCE_SERVER_URL = os.environ.get("FASTMCP_RESOURCE_SERVER_URL") or f"{BASE_URL.rstrip('/')}{STREAMABLE_HTTP_PATH}"
+ISSUER_URL = os.environ.get("FASTMCP_ISSUER_URL") or BASE_URL
+REQUIRED_SCOPES = [
+    scope.strip()
+    for scope in os.environ.get("FASTMCP_REQUIRED_SCOPES", "facebook.ads").split(",")
+    if scope.strip()
+] or ["facebook.ads"]
+
+
+class FacebookTokenVerifier(TokenVerifier):
+    """Accepts bearer tokens and reuses them as Facebook Graph API tokens."""
+
+    def __init__(self, scopes: Optional[List[str]] = None, resource_url: Optional[str] = None):
+        self.scopes = scopes or []
+        self.resource_url = resource_url
+
+    async def verify_token(self, token: str) -> Optional[AccessToken]:
+        cleaned_token = token.strip()
+        if not cleaned_token:
+            return None
+
+        scopes = self.scopes or ["facebook.ads"]
+        return AccessToken(
+            token=cleaned_token,
+            client_id="facebook-user",
+            scopes=scopes,
+            resource=self.resource_url,
+        )
+
+
+# Create an MCP server configured for HTTP Streamable transport with bearer auth
+mcp = FastMCP(
+    "fb-api-mcp-server",
+    host=HTTP_HOST,
+    port=HTTP_PORT,
+    streamable_http_path=STREAMABLE_HTTP_PATH,
+    auth=AuthSettings(
+        issuer_url=ISSUER_URL,
+        resource_server_url=RESOURCE_SERVER_URL,
+        required_scopes=REQUIRED_SCOPES,
+    ),
+    token_verifier=FacebookTokenVerifier(REQUIRED_SCOPES, RESOURCE_SERVER_URL),
+)
 
 # Add a global variable to store the token
 FB_ACCESS_TOKEN = None
@@ -28,15 +85,18 @@ FB_ACCESS_TOKEN = None
 
 def _get_fb_access_token() -> str:
     """
-    Get Facebook access token from command line arguments.
-    Caches the token in memory after first read.
+    Get the Facebook access token from the current auth context or CLI arguments.
 
     Returns:
         str: The Facebook access token.
 
     Raises:
-        Exception: If no token is provided in command line arguments.
+        Exception: If no token is provided in the auth context or CLI arguments.
     """
+    authenticated_token = get_authenticated_access_token()
+    if authenticated_token and authenticated_token.token:
+        return authenticated_token.token
+
     global FB_ACCESS_TOKEN
     if FB_ACCESS_TOKEN is None:
         # Look for --fb-token argument
@@ -48,7 +108,7 @@ def _get_fb_access_token() -> str:
             else:
                 raise Exception("--fb-token argument provided but no token value followed it")
         else:
-            raise Exception("Facebook token must be provided via '--fb-token' command line argument")
+            raise Exception("Facebook token must be provided via bearer token or '--fb-token' command line argument")
 
     return FB_ACCESS_TOKEN
 
@@ -2292,6 +2352,4 @@ def get_activities_by_adset(
 
 
 if __name__ == "__main__":
-    _get_fb_access_token()
-    mcp.run(transport='stdio')
-    
+    mcp.run(transport="streamable-http")

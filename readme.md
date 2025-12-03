@@ -61,39 +61,41 @@ GoMarble **does not store** your token — it is saved locally on your machine f
 
 ### Usage with MCP Clients (e.g., Cursor, Claude Desktop)
 
-To integrate this server with an MCP-compatible client, add a configuration([Claude](https://modelcontextprotocol.io/quickstart/user#2-add-the-filesystem-mcp-server)) similar to the following. Replace `YOUR_META_ACCESS_TOKEN` with your actual token and adjust the path to `server.py` if necessary.
+This server now exposes the [Streamable HTTP transport](https://modelcontextprotocol.io/specs/streamable-http) on `http://127.0.0.1:8000/mcp` by default. Every request must include an `Authorization: Bearer <YOUR_META_ACCESS_TOKEN>` header; that same token is forwarded to the Facebook Graph API so you remain in full control of your account access.
 
-```json
-{
-  "mcpServers": {
-    "fb-ads-mcp-server": {
-      "command": "python",
-      "args": [
-        "/path/to/your/fb-ads-mcp-server/server.py",
-        "--fb-token",
-        "YOUR_META_ACCESS_TOKEN"
-      ]
-      // If using a virtual environment, you might need to specify the python executable within the venv:
-      // "command": "/path/to/your/fb-ads-mcp-server/venv/bin/python",
-      // "args": [
-      //   "/path/to/your/fb-ads-mcp-server/server.py",
-      //   "--fb-token",
-      //   "YOUR_META_ACCESS_TOKEN"
-      // ]
-    }
-  }
-}
-```
-Restart the MCP Client app after making the update in the configuration.
+1. Start the service:
+   ```bash
+   python server.py
+   ```
+2. Configure your MCP client to connect to `http://127.0.0.1:8000/mcp` (adjust host/port/path if you changed the `FASTMCP_*` environment variables) and send the bearer token header with each request.
+3. Many clients let you store the token in an environment variable. For example:
+   ```jsonc
+   {
+     "mcpServers": {
+       "fb-ads-mcp-server": {
+         "type": "http",
+         "url": "http://127.0.0.1:8000/mcp",
+         "headers": {
+           "Authorization": "Bearer ${env:FACEBOOK_ACCESS_TOKEN}"
+         }
+       }
+     }
+   }
+   ```
+   *(Adjust to match your client's configuration format.)*
 
-*(Note: On Windows, you might need to adjust the command structure or use `cmd /k` depending on your setup.)*
+Restart the MCP client after editing its configuration so it reconnects over HTTP.
 
 ### Debugging the Server
 
-Execute `server.py`, providing the access token via the `--fb-token` argument.
+Run the HTTP server locally and exercise it with tools such as `curl`, always supplying your Facebook access token as the bearer credential.
 
 ```bash
-python server.py --fb-token YOUR_META_ACCESS_TOKEN
+python server.py
+
+# Fetch protected resource metadata
+curl -H "Authorization: Bearer YOUR_META_ACCESS_TOKEN" \
+     http://127.0.0.1:8000/.well-known/oauth-protected-resource/mcp
 ```
 
 ### Available MCP Tools

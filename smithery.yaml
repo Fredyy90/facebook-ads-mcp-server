@@ -5,15 +5,8 @@ startCommand:
   configSchema:
     # JSON Schema defining the configuration options for the MCP.
     type: object
-    required:
-      - fbToken
-    properties:
-      fbToken:
-        type: string
-        description: Facebook Access Token to be used with the server.
+    additionalProperties: false
   commandFunction:
     # A JS function that produces the CLI command based on the given config to start the MCP on stdio.
     |-
-    (config) => ({ command: 'python', args: ['server.py', '--fb-token', config.fbToken] })
-  exampleConfig:
-    fbToken: dummy_facebook_access_token
+    (config) => ({ command: 'python', args: ['server.py'] })
